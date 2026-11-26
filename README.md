@@ -9,4 +9,6 @@ npm run dev
 
 Open the URL printed by Next.js. Use `npm run build` and `npm start` to check the production version.
 
-Project copy and image references live in `app/content.js`. The concept artwork is in `public/art`. The WebGL chapters load as the viewer approaches, and visitors who prefer reduced motion can explore the same chapters with still artwork and a static sculpture control.
+The opening uses one continuous, reversible 3D camera path through a procedural aperture, tunnel and chamber. The three featured studies also render and change their geometry in real time as you scroll. WebGL scenes load near the viewport. Still artwork is available when WebGL is unavailable or reduced motion is preferred.
+
+Chapter order and project copy live in `app/content.js`. Camera keyframes live in `app/flight-path.js`, and the procedural artwork lives in `app/flight-scene.js` and `app/project-scene.js`.

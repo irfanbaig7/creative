@@ -10,6 +10,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { chapters, projects } from "./content";
 
 const World = dynamic(() => import("./world"), { ssr: false });
+const FlightScene = dynamic(() => import("./flight-scene"), { ssr: false });
+const DawnScene = dynamic(() => import("./flight-scene").then((module) => module.DawnScene), { ssr: false });
+const ProjectScene = dynamic(() => import("./project-scene"), { ssr: false });
 const colors = [
   ["Citron", "#dfff46"],
   ["Infrared", "#ff623e"],
@@ -73,9 +76,6 @@ function Index({ current, progress }) {
 function Hero({ current }) {
   return (
     <section id="opening" className="hero" tabIndex={-1} data-chapter>
-      <div className="hero-art">
-        <Image src="/art/hero.webp" alt="" fill preload sizes="100vw" />
-      </div>
       <div className="hero-wash" />
       <div className="hero-frame" aria-hidden="true"><span /><span /><span /><span /></div>
       <div className="hero-reticle" aria-hidden="true"><Crosshair size={23} strokeWidth={1} /></div>
@@ -111,25 +111,41 @@ function useVisibleWorld(ref, reduced) {
   return { visible: visible && !reduced, loaded: loaded && !reduced };
 }
 
-function Threshold({ scroll, reduced }) {
-  const stage = useRef(null);
-  const { visible, loaded } = useVisibleWorld(stage, reduced);
+function IntroSequence({ current, reduced, scroll }) {
+  const sequence = useRef(null);
+  const { visible } = useVisibleWorld(sequence, reduced);
+  const [ready, setReady] = useState(false);
+  const live = visible && ready;
 
   return (
-    <section id="threshold" className="threshold" tabIndex={-1} data-chapter>
-      <div className="threshold-stage" ref={stage}>
-        <div className="portal-fallback" aria-hidden="true" />
-        {loaded && <div className="portal-world" aria-hidden="true"><World active={visible} scroll={scroll} /></div>}
-        <div className="threshold-inner shell">
-          <div className="threshold-intro">
-            <Label>THE THRESHOLD</Label>
-            <h2>Go through<br />the image.</h2>
-          </div>
-          <p className="threshold-end">Every frame leaves<br />something outside it.</p>
-          <div className="threshold-caption mono"><span>LIVE STUDY / 01</span><span>DEPTH &amp; PERSPECTIVE</span></div>
+    <div className="intro-sequence" ref={sequence} data-live={live}>
+      <div className="intro-visual" aria-hidden="true">
+        <div className="intro-fallback">
+          <Image src="/art/hero.webp" alt="" fill sizes="100vw" />
         </div>
+        {visible && <div className="intro-canvas"><FlightScene scroll={scroll} onReady={setReady} /></div>}
       </div>
-    </section>
+      <Hero current={current} />
+      <section id="threshold" className="threshold" tabIndex={-1} data-chapter>
+        <div className="threshold-stage">
+          <div className="threshold-inner shell">
+            <div className="threshold-intro">
+              <Label pulse={live}>THE THRESHOLD</Label>
+              <h2>Enter<br />the aperture.</h2>
+            </div>
+            <div className="threshold-passage mono">02 / IN TRANSIT</div>
+            <div className="threshold-end">
+              <Label pulse={live}>03 / INNER CHAMBER</Label>
+              <p>There’s another<br />world inside.</p>
+            </div>
+            <div className="threshold-caption mono">
+              <span>{live ? "REAL-TIME 3D" : "THE THRESHOLD"}</span>
+              <span>{live ? "SCROLL TO FLY" : "DEPTH & PERSPECTIVE"}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -149,7 +165,26 @@ function Perspective() {
   );
 }
 
-function Project({ project }) {
+function Project({ project, reduced }) {
+  const track = useRef(null);
+  const scroll = useRef(0);
+  const { visible } = useVisibleWorld(track, reduced);
+  const [ready, setReady] = useState(false);
+  const live = visible && ready;
+
+  useEffect(() => {
+    if (reduced) return;
+    const seek = (trigger) => { scroll.current = trigger.progress; };
+    gsap.registerPlugin(ScrollTrigger);
+    const trigger = ScrollTrigger.create({
+      trigger: track.current,
+      start: () => "top top+=" + parseFloat(getComputedStyle(track.current.querySelector(".project-slide")).top),
+      end: "bottom bottom",
+      onRefresh: seek,
+      onUpdate: seek,
+    });
+    return () => trigger.kill();
+  }, [reduced]);
   return (
     <section id={project.id} className={`project project-${project.id}`} tabIndex={-1} data-chapter>
       <div className="shell project-heading" data-rise>
@@ -157,11 +192,15 @@ function Project({ project }) {
         <h2>{project.title}</h2>
         <p>{project.summary}</p>
       </div>
-      <figure className="project-figure">
-        <div className="project-picture">
-          <Image src={project.image} alt={project.alt} fill sizes="(max-width: 800px) 100vw, 90vw" />
+      <figure className="project-figure" ref={track}>
+        <div className="project-slide" data-live={live}>
+          <div className="project-picture">
+            <Image src={project.image} alt={project.alt} fill sizes="(max-width: 800px) 100vw, 90vw" />
+            {visible && <div className="project-canvas"><ProjectScene variant={project.id} scroll={scroll} onReady={setReady} /></div>}
+            {live && <p className="project-hud mono"><span className="status-dot" /> SCROLL TO DEVELOP THE STUDY</p>}
+          </div>
+          <figcaption className="mono"><span>{project.type}</span><span>{live ? "LIVE STUDY" : "FRAME"} {project.number} <Crosshair size={14} /></span></figcaption>
         </div>
-        <figcaption className="mono"><span>{project.type}</span><span>FRAME {project.number} <Crosshair size={14} /></span></figcaption>
       </figure>
       <div className="project-notes shell">
         <div data-rise><h3 className="mono">The idea</h3><p>{project.idea}</p></div>
@@ -328,11 +367,19 @@ function AfterCredits() {
   );
 }
 
-function Daybreak() {
+function Daybreak({ reduced, scroll }) {
+  const chapter = useRef(null);
+  const { visible } = useVisibleWorld(chapter, reduced);
+  const [ready, setReady] = useState(false);
+  const live = visible && ready;
+
   return (
-    <section id="daybreak" className="daybreak" tabIndex={-1} data-chapter>
+    <section id="daybreak" ref={chapter} className="daybreak" tabIndex={-1} data-chapter data-live={live}>
       <div className="daybreak-stage">
-        <div className="daybreak-art"><Image src="/art/daybreak.webp" alt="A pale ribbon sculpture stands in sunlight on a white mineral plain" fill sizes="100vw" /></div>
+        <div className="daybreak-art">
+          <Image src="/art/daybreak.webp" alt="A pale ribbon sculpture in daylight" fill sizes="100vw" />
+          {visible && <div className="daybreak-canvas"><DawnScene scroll={scroll} onReady={setReady} /></div>}
+        </div>
         <div className="shell daybreak-inner">
           <div data-rise>
             <Label>DAYBREAK / EPILOGUE</Label>
@@ -348,7 +395,8 @@ function Daybreak() {
 export default function Portfolio() {
   const page = useRef(null);
   const progress = useRef(null);
-  const thresholdProgress = useRef(0);
+  const flightProgress = useRef(0);
+  const dawnProgress = useRef(0);
   const [current, setCurrent] = useState(0);
   const [reduced, setReduced] = useState(true);
 
@@ -383,15 +431,21 @@ export default function Portfolio() {
 
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.timeline({ scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: true } })
-        .to(".hero-art", { scale: 1.6, xPercent: -7, transformOrigin: "78% 51%", ease: "power1.in" }, 0)
-        .to(".hero-content", { scale: 1.12, yPercent: 12, opacity: 0, transformOrigin: "0% 62%", ease: "power1.in" }, 0);
+      const seek = (trigger) => { flightProgress.current = trigger.progress; };
       gsap.timeline({ scrollTrigger: {
-        trigger: ".threshold", start: "top top", end: "bottom bottom", scrub: 0.6,
-        onUpdate: ({ progress: value }) => { thresholdProgress.current = value; },
+        trigger: ".intro-sequence",
+        start: "top top",
+        end: "bottom bottom",
+        scrub: true,
+        onRefresh: seek,
+        onUpdate: seek,
       } })
-        .to(".threshold-intro", { y: -65, opacity: 0, duration: 0.48 }, 0.12)
-        .fromTo(".threshold-end", { opacity: 0, y: 35 }, { opacity: 1, y: 0, duration: 0.48 }, 0.52);
+        .to(".hero-content", { yPercent: -10, autoAlpha: 0, duration: 0.18, ease: "power1.inOut" }, 0.05)
+        .to(".threshold-intro", { y: -70, autoAlpha: 0, duration: 0.13 }, 0.37)
+        .fromTo(".threshold-passage", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.07 }, 0.49)
+        .to(".threshold-passage", { autoAlpha: 0, duration: 0.08 }, 0.67)
+        .fromTo(".threshold-end", { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.13 }, 0.76)
+        .to({}, { duration: 0.11 }, 0.89);
       ScrollTrigger.create({
         trigger: ".frequency",
         start: "top bottom",
@@ -404,18 +458,19 @@ export default function Portfolio() {
       });
       gsap.fromTo(".daybreak-art", { clipPath: "inset(16% 8% 16% 8%)", scale: 1.04 }, {
         clipPath: "inset(0% 0% 0% 0%)", scale: 1, ease: "none",
-        scrollTrigger: { trigger: ".daybreak", start: "top 85%", end: "top 5%", scrub: true },
+        scrollTrigger: {
+          trigger: ".daybreak",
+          start: "top 85%",
+          end: "bottom bottom",
+          scrub: true,
+          onRefresh: (trigger) => { dawnProgress.current = trigger.progress; },
+          onUpdate: (trigger) => { dawnProgress.current = trigger.progress; },
+        },
       });
       for (const element of page.current.querySelectorAll("[data-rise]")) {
         gsap.from(element, {
           y: 38, opacity: 0.16, duration: 0.85, ease: "power3.out",
           scrollTrigger: { trigger: element, start: "top 93%", once: true },
-        });
-      }
-      for (const element of page.current.querySelectorAll(".project-picture")) {
-        gsap.fromTo(element.querySelector("img"), { scale: 1.16, yPercent: -4 }, {
-          scale: 1.04, yPercent: 4, ease: "none",
-          scrollTrigger: { trigger: element, start: "top bottom", end: "bottom top", scrub: true },
         });
       }
     }, page);
@@ -434,20 +489,19 @@ export default function Portfolio() {
       <a className="skip-link" href="#perspective">Skip the opening</a>
       <Index current={current} progress={progress} />
       <main ref={page}>
-        <Hero current={current} />
-        <Threshold scroll={thresholdProgress} reduced={reduced} />
+        <IntroSequence current={current} reduced={reduced} scroll={flightProgress} />
         <Perspective />
-        <Project project={projects[0]} />
+        <Project project={projects[0]} reduced={reduced} />
         <Frequency />
-        <Project project={projects[1]} />
+        <Project project={projects[1]} reduced={reduced} />
         <Material />
-        <Project project={projects[2]} />
+        <Project project={projects[2]} reduced={reduced} />
         <Frames />
         <Lab reduced={reduced} />
         <Method />
         <Contact />
         <AfterCredits />
-        <Daybreak />
+        <Daybreak reduced={reduced} scroll={dawnProgress} />
       </main>
     </MotionConfig>
   );
