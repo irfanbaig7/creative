@@ -2,13 +2,21 @@
 
 import { Environment, Lightformer } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useMemo, useRef } from "react";
-import { Color, DoubleSide, MathUtils, Object3D } from "three";
+import { CatmullRomCurve3, Color, DoubleSide, MathUtils, Object3D, Vector3 } from "three";
+import GalaxySpace from "./galaxy-space";
 import SceneCanvas from "./scene-canvas";
 
 const TAU = Math.PI * 2;
-const camera = { fov: 43, near: 0.1, far: 75, position: [0, 1, 13] };
-const backgrounds = { signal: "#160708", form: "#dfded7", soft: "#040d28" };
+const camera = { fov: 47, near: 0.08, far: 145, position: [1.5, 0.65, 19] };
+const destinations = {
+  signal: { background: "#120509", accent: "#ff5d29", secondary: "#ffb455", stars: "#ffd3ad", seed: 875, spin: 0.72, sides: 7 },
+  form: { background: "#070d1f", accent: "#739cff", secondary: "#d2c5ff", stars: "#b0c7ff", seed: 32, spin: -0.52, sides: 4 },
+  soft: { background: "#080921", accent: "#6b86ff", secondary: "#c477ff", stars: "#cbc1ff", seed: 496, spin: 1.1, sides: 42 },
+  return: { background: "#0a1308", accent: "#cbf746", secondary: "#7cdcc3", stars: "#edffc6", seed: 73, spin: -0.67, sides: 9 },
+  dawn: { background: "#1a1014", accent: "#ffd07b", secondary: "#ef8381", stars: "#ffe4b5", seed: 203, spin: 0.39, sides: 28 },
+};
 const formAngles = Array.from({ length: 9 }, (_, index) => index - 4);
 
 function Signal({ scroll }) {
@@ -87,11 +95,7 @@ function Form({ scroll }) {
           </group>
         ))}
       </group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2.8, 0]}>
-        <planeGeometry args={[60, 60]} />
-        <meshStandardMaterial color="#bab9b0" roughness={0.6} />
-      </mesh>
-      <gridHelper args={[34, 22, "#8b8c88", "#a1a19a"]} position={[0, -2.79, 0]} />
+
     </>
   );
 }
@@ -141,40 +145,106 @@ function Soft({ scroll }) {
   );
 }
 
-function StudyCamera({ scroll, variant }) {
+function StellarCore({ scroll, theme }) {
+  const core = useRef(null);
+  const halo = useRef(null);
+  useFrame(({ clock }) => {
+    const p = scroll.current;
+    core.current.rotation.set(p * 1.5 + clock.elapsedTime * 0.1, p * 2.8, clock.elapsedTime * 0.18);
+    halo.current.rotation.y = p * 1.3 - clock.elapsedTime * 0.075;
+    halo.current.scale.setScalar(1 + p * 0.38);
+  });
+
+  return (
+    <>
+      <group ref={core}>
+        <mesh>
+          <icosahedronGeometry args={[2.35, 2]} />
+          <meshStandardMaterial color={theme.accent} metalness={0.92} roughness={0.2} emissive={theme.secondary} emissiveIntensity={0.18} flatShading />
+        </mesh>
+        <mesh>
+          <icosahedronGeometry args={[2.55, 1]} />
+          <meshBasicMaterial color={theme.accent} wireframe transparent opacity={0.53} />
+        </mesh>
+      </group>
+      <group ref={halo}>
+        {[3.5, 4.2, 5.13, 5.56].map((radius, i) => (
+          <mesh key={radius} rotation={[0.8 + i * 0.4, i * 0.32, i * 1.4]}>
+            <torusGeometry args={[radius, i === 1 ? 0.07 : 0.025, 7, 100, TAU * (0.91 - i * 0.1)]} />
+            <meshBasicMaterial color={i % 2 ? theme.secondary : theme.accent} toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+    </>
+  );
+}
+
+function GalaxyCamera({ scroll, studyProgress, theme, route }) {
+  const path = useMemo(() => {
+    const direction = Math.sign(theme.spin) * (route === "archive" ? -1 : 1);
+    const exit = route === "detail" ? 3.45 : 5.8;
+    return new CatmullRomCurve3([
+      [direction * 2.8, 1, 18],
+      [direction * 1.2, 0.36, 8.5],
+      [0, 0, -0.6],
+      [-0.38, 0.32, -13],
+      [direction * 0.62, 0.15, -26],
+      [direction * 3.7, 0.8, -36],
+      [direction * exit, 2.35, -38.2],
+    ].map((position) => new Vector3(...position)));
+  }, [route, theme]);
+  const eye = useMemo(() => new Vector3(), []);
+  const target = useMemo(() => new Vector3(), []);
+
   useFrame(({ camera: view, pointer, size }, delta) => {
     const p = scroll.current;
-    const span = Math.min(1, size.width / size.height);
-    const turn = (p - 0.5) * (variant === "form" ? 1.36 : 0.78) + pointer.x * 0.12;
-    const distance = (variant === "soft" ? 13.6 : 11.6) + (1 - span) * 6 - Math.sin(p * Math.PI * 0.86) * 2.6;
-    const follow = 1 - Math.exp(-13 * delta);
-    view.position.x = MathUtils.lerp(view.position.x, Math.sin(turn) * distance, follow);
-    view.position.y = MathUtils.lerp(view.position.y, 0.38 + p * 2.3 + pointer.y * 0.2, follow);
-    view.position.z = MathUtils.lerp(view.position.z, Math.cos(turn) * distance, follow);
-    view.lookAt(0, 0, 0);
+    const orbit = MathUtils.smoothstep(p, 0.54, 0.99);
+    studyProgress.current = orbit;
+    path.getPoint(p, eye);
+    const aspect = size.width / size.height;
+    const narrow = 1 - MathUtils.smoothstep(aspect, 0.5, 1.15);
+    eye.z += narrow * (1 - MathUtils.smoothstep(p, 0.11, 0.38)) * 3;
+    eye.z += narrow * orbit * 4;
+    eye.x += pointer.x * 0.22 * (1 - MathUtils.smoothstep(p, 0.12, 0.35));
+    target.set(Math.sin(p * Math.PI * 2) * orbit * 0.52, orbit * 0.3, MathUtils.lerp(-4, -49, MathUtils.smoothstep(p, 0.04, 0.76)));
+    const amount = 1 - Math.exp(-18 * delta);
+    view.position.lerp(eye, amount);
+    view.lookAt(target);
+    view.rotateZ(-Math.sin(p * Math.PI) * theme.spin * 0.19);
+    const fov = 47 + narrow * 10 + Math.sin(p * Math.PI) * 9;
+    if (Math.abs(view.fov - fov) > 0.1) {
+      view.fov = fov;
+      view.updateProjectionMatrix();
+    }
   });
   return null;
 }
 
 const subjects = { signal: Signal, form: Form, soft: Soft };
 
-export default function ProjectScene({ variant, scroll, onReady }) {
-  const Subject = subjects[variant];
+export default function ProjectScene({ variant, image, route, scroll, onReady }) {
+  const Subject = subjects[variant] || StellarCore;
+  const theme = destinations[variant];
+  const studyProgress = useRef(0);
+
   return (
     <SceneCanvas onReady={onReady} camera={camera}>
-      <color attach="background" args={[backgrounds[variant]]} />
-      <fog attach="fog" args={[backgrounds[variant], 15, 37]} />
-      <ambientLight intensity={variant === "form" ? 1.3 : 0.52} />
-      <directionalLight position={[-4, 6, 2]} intensity={2.7} color={variant === "soft" ? "#a5b9ff" : "#ffffff"} />
-      <directionalLight position={[4, -1, -4]} intensity={3.2} color={variant === "soft" ? "#4378ff" : "#ffe9dc"} />
+      <color attach="background" args={[theme.background]} />
+      <ambientLight intensity={variant === "form" ? 1.2 : 0.66} />
+      <directionalLight position={[-4, 6, 2]} intensity={2.8} color="#f6f4ff" />
+      <directionalLight position={[4, -1, -4]} intensity={3.4} color={theme.accent} />
       {variant !== "signal" && (
-        <Environment resolution={128}>
+        <Environment resolution={96}>
           <Lightformer color="#ffffff" intensity={3.3} position={[-6, 3, 0]} rotation={[0, Math.PI / 2, 0]} scale={[3.5, 8, 1]} />
-          <Lightformer color="#b5c9ff" intensity={2.1} position={[1, 3, 5]} scale={[8, 2, 1]} />
+          <Lightformer color={theme.accent} intensity={2.1} position={[1, 3, 5]} scale={[8, 2, 1]} />
         </Environment>
       )}
-      <Subject scroll={scroll} />
-      <StudyCamera scroll={scroll} variant={variant} />
+      <GalaxySpace theme={theme} scroll={scroll} image={image} />
+      <group position={[0, 0, -49]} scale={variant === "soft" ? 1.42 : 1.22}>
+        <Subject scroll={studyProgress} theme={theme} />
+      </group>
+      <GalaxyCamera scroll={scroll} studyProgress={studyProgress} theme={theme} route={route} />
+      <EffectComposer multisampling={0}><Bloom intensity={0.63} luminanceThreshold={0.82} mipmapBlur /></EffectComposer>
     </SceneCanvas>
   );
 }

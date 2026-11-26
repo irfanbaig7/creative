@@ -3,26 +3,28 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Asterisk, Crosshair, Menu, Plus, RotateCcw, X } from "lucide-react";
+import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Asterisk, Crosshair, Menu, RotateCcw, X } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { chapters, projects } from "./content";
+import GalaxyJourney from "./galaxy-journey";
 
 const World = dynamic(() => import("./world"), { ssr: false });
 const FlightScene = dynamic(() => import("./flight-scene"), { ssr: false });
-const DawnScene = dynamic(() => import("./flight-scene").then((module) => module.DawnScene), { ssr: false });
-const ProjectScene = dynamic(() => import("./project-scene"), { ssr: false });
 const colors = [
   ["Citron", "#dfff46"],
   ["Infrared", "#ff623e"],
   ["Ultraviolet", "#8a86ff"],
 ];
 
+const closingArt = { image: "/art/hero.webp", alt: "An acid-green aperture surrounded by dark chrome", title: "Return Signal", variant: "return" };
+const dawnArt = { image: "/art/daybreak.webp", alt: "A pale ribbon sculpture in daylight", title: "Daybreak", variant: "dawn" };
+
 const stills = [
-  { name: "Residual Signal", image: projects[0].image, alt: projects[0].alt, position: "62% 34%", note: "The ring at its point of fracture." },
-  { name: "The Blue Plane", image: projects[1].image, alt: projects[1].alt, position: "60% 56%", note: "A blue insert seen through the crease." },
-  { name: "Current", image: projects[2].image, alt: projects[2].alt, position: "46% 60%", note: "A fold held at the edge of the light." },
+  { name: "Residual Signal", variant: "signal", image: projects[0].image, alt: projects[0].alt, position: "62% 34%", note: "The ring at its point of fracture." },
+  { name: "The Blue Plane", variant: "form", image: projects[1].image, alt: projects[1].alt, position: "60% 56%", note: "A blue insert seen through the crease." },
+  { name: "Current", variant: "soft", image: projects[2].image, alt: projects[2].alt, position: "46% 60%", note: "A fold held at the edge of the light." },
 ];
 
 function Label({ children, pulse = false, className = "" }) {
@@ -166,25 +168,6 @@ function Perspective() {
 }
 
 function Project({ project, reduced }) {
-  const track = useRef(null);
-  const scroll = useRef(0);
-  const { visible } = useVisibleWorld(track, reduced);
-  const [ready, setReady] = useState(false);
-  const live = visible && ready;
-
-  useEffect(() => {
-    if (reduced) return;
-    const seek = (trigger) => { scroll.current = trigger.progress; };
-    gsap.registerPlugin(ScrollTrigger);
-    const trigger = ScrollTrigger.create({
-      trigger: track.current,
-      start: () => "top top+=" + parseFloat(getComputedStyle(track.current.querySelector(".project-slide")).top),
-      end: "bottom bottom",
-      onRefresh: seek,
-      onUpdate: seek,
-    });
-    return () => trigger.kill();
-  }, [reduced]);
   return (
     <section id={project.id} className={`project project-${project.id}`} tabIndex={-1} data-chapter>
       <div className="shell project-heading" data-rise>
@@ -192,16 +175,9 @@ function Project({ project, reduced }) {
         <h2>{project.title}</h2>
         <p>{project.summary}</p>
       </div>
-      <figure className="project-figure" ref={track}>
-        <div className="project-slide" data-live={live}>
-          <div className="project-picture">
-            <Image src={project.image} alt={project.alt} fill sizes="(max-width: 800px) 100vw, 90vw" />
-            {visible && <div className="project-canvas"><ProjectScene variant={project.id} scroll={scroll} onReady={setReady} /></div>}
-            {live && <p className="project-hud mono"><span className="status-dot" /> SCROLL TO DEVELOP THE STUDY</p>}
-          </div>
-          <figcaption className="mono"><span>{project.type}</span><span>{live ? "LIVE STUDY" : "FRAME"} {project.number} <Crosshair size={14} /></span></figcaption>
-        </div>
-      </figure>
+      <div className="shell project-flight">
+        <GalaxyJourney image={project.image} alt={project.alt} title={project.title} variant={project.id} reduced={reduced} caption={project.type} />
+      </div>
       <div className="project-notes shell">
         <div data-rise><h3 className="mono">The idea</h3><p>{project.idea}</p></div>
         <div data-rise><h3 className="mono">In the frame</h3><p>{project.detail}</p></div>
@@ -229,7 +205,7 @@ function Frequency() {
   );
 }
 
-function Material() {
+function Material({ reduced }) {
   return (
     <section id="material" className="material" tabIndex={-1} data-chapter>
       <div className="shell material-inner">
@@ -238,29 +214,29 @@ function Material() {
           <h2>Follow<br />the fold.</h2>
           <p>The brightest edge gives you a way into the sculpture. Follow it down and the silver makes room for a sliver of blue.</p>
         </div>
-        <figure className="material-image">
-          <Image src={projects[1].image} alt="Close detail of where the cobalt and silver surfaces meet" fill sizes="(max-width: 700px) 100vw, 55vw" />
-          <span className="material-target" aria-hidden="true"><Crosshair size={31} strokeWidth={1} /></span>
-        </figure>
+        <GalaxyJourney image={projects[1].image} alt={projects[1].alt} title="The Blue Plane" variant="form" route="detail" reduced={reduced} sizes="(max-width: 700px) 90vw, 54vw" />
       </div>
     </section>
   );
 }
 
-function Frames() {
+function Frames({ reduced }) {
+  const [selected, setSelected] = useState(0);
+  const still = stills[selected];
   return (
     <section id="frames" className="frames" tabIndex={-1} data-chapter>
       <div className="shell frames-inner">
         <Label>BETWEEN FRAMES</Label>
-        <h2 data-rise>Three details<br />worth a closer look.</h2>
+        <h2 data-rise>Pick a portal.</h2>
         <div className="frames-grid">
-          {stills.map((still, index) => (
-            <figure className="still" key={still.name} data-rise>
-              <div className="still-art"><Image src={still.image} alt={still.alt} fill style={{ objectPosition: still.position }} sizes="(max-width: 700px) 90vw, 30vw" /></div>
-              <figcaption className="mono"><span>{still.name}</span><span>0{index + 1}</span></figcaption>
-            </figure>
+          {stills.map((item, index) => (
+            <a href="#frame-portal" className="still" key={item.name} aria-current={selected === index ? "true" : undefined} onClick={() => setSelected(index)}>
+              <span className="still-art"><Image src={item.image} alt="" fill style={{ objectPosition: item.position }} sizes="(max-width: 700px) 90vw, 30vw" /></span>
+              <span className="still-caption mono"><span>{item.name}</span><span><ArrowDownRight size={17} /></span></span>
+            </a>
           ))}
         </div>
+        <GalaxyJourney id="frame-portal" image={still.image} alt={still.alt} title={still.name} variant={still.variant} route="detail" reduced={reduced} />
       </div>
     </section>
   );
@@ -322,21 +298,23 @@ function Method() {
   );
 }
 
-function Contact() {
+function Contact({ reduced }) {
   return (
     <section id="contact" className="contact" tabIndex={-1} data-chapter>
-      <Image src="/art/hero.webp" alt="" fill sizes="100vw" className="contact-art" />
       <div className="shell contact-inner">
         <Label>THE CLOSING FRAME</Label>
         <h2 data-rise>What should<br />we make next<span>?</span></h2>
         <a className="contact-link mono" href="https://github.com/irfanbaig7" target="_blank" rel="noreferrer">Find me on GitHub <ArrowUpRight size={21} /></a>
+      </div>
+      <div className="shell closing-flight">
+        <GalaxyJourney {...closingArt} reduced={reduced} />
         <div className="contact-foot mono"><span>IRFAN BAIG</span><a href="#after">STAY FOR AFTER CREDITS <ArrowDown size={15} /></a></div>
       </div>
     </section>
   );
 }
 
-function AfterCredits() {
+function AfterCredits({ reduced }) {
   const [selected, setSelected] = useState(0);
   const still = stills[selected];
 
@@ -349,17 +327,19 @@ function AfterCredits() {
           <div className="archive-controls">
             <p className="mono archive-label">THE FRAME ARCHIVE</p>
             {stills.map((item, index) => (
-              <button key={item.name} className="archive-button" type="button" aria-pressed={selected === index} onClick={() => setSelected(index)}>
-                <span className="mono">0{index + 1}</span><span>{item.name}</span><Plus size={18} />
+              <button key={item.name} className="archive-button" type="button" aria-pressed={selected === index} onClick={() => {
+                setSelected(index);
+                const portal = document.getElementById("archive-portal");
+                portal.focus({ preventScroll: true });
+                portal.scrollIntoView({ behavior: reduced ? "instant" : "smooth" });
+              }}>
+                <span className="mono">0{index + 1}</span><span>{item.name}</span><ArrowDownRight size={18} />
               </button>
             ))}
           </div>
-          <figure className="archive-preview" aria-live="polite">
-            <div className="archive-art" key={still.name}>
-              <Image src={still.image} alt={still.alt} fill style={{ objectPosition: still.position }} sizes="(max-width: 720px) 90vw, 62vw" />
-            </div>
-            <figcaption>{still.note}</figcaption>
-          </figure>
+          <div className="archive-preview">
+            <GalaxyJourney id="archive-portal" image={still.image} alt={still.alt} title={still.name} variant={still.variant} caption={still.note} route="archive" reduced={reduced} sizes="(max-width: 720px) 90vw, 62vw" />
+          </div>
         </div>
         <div className="final-footer mono"><span>IRFAN / BEYOND THE FRAME</span><a href="#daybreak">ONE LAST FRAME <ArrowDown size={16} /></a></div>
       </div>
@@ -367,26 +347,16 @@ function AfterCredits() {
   );
 }
 
-function Daybreak({ reduced, scroll }) {
-  const chapter = useRef(null);
-  const { visible } = useVisibleWorld(chapter, reduced);
-  const [ready, setReady] = useState(false);
-  const live = visible && ready;
-
+function Daybreak({ reduced }) {
   return (
-    <section id="daybreak" ref={chapter} className="daybreak" tabIndex={-1} data-chapter data-live={live}>
-      <div className="daybreak-stage">
-        <div className="daybreak-art">
-          <Image src="/art/daybreak.webp" alt="A pale ribbon sculpture in daylight" fill sizes="100vw" />
-          {visible && <div className="daybreak-canvas"><DawnScene scroll={scroll} onReady={setReady} /></div>}
+    <section id="daybreak" className="daybreak" tabIndex={-1} data-chapter>
+      <div className="shell daybreak-inner">
+        <div data-rise>
+          <Label>DAYBREAK / EPILOGUE</Label>
+          <h2>Same shape.<br />New light.</h2>
         </div>
-        <div className="shell daybreak-inner">
-          <div data-rise>
-            <Label>DAYBREAK / EPILOGUE</Label>
-            <h2>Same shape.<br />New light.</h2>
-          </div>
-          <footer className="daybreak-footer mono"><span>IRFAN BAIG</span><a href="#opening">BACK TO THE OPENING <ArrowUp size={16} /></a></footer>
-        </div>
+        <GalaxyJourney {...dawnArt} reduced={reduced} />
+        <footer className="daybreak-footer mono"><span>IRFAN BAIG</span><a href="#opening">BACK TO THE OPENING <ArrowUp size={16} /></a></footer>
       </div>
     </section>
   );
@@ -396,7 +366,6 @@ export default function Portfolio() {
   const page = useRef(null);
   const progress = useRef(null);
   const flightProgress = useRef(0);
-  const dawnProgress = useRef(0);
   const [current, setCurrent] = useState(0);
   const [reduced, setReduced] = useState(true);
 
@@ -452,21 +421,6 @@ export default function Portfolio() {
         end: "bottom top",
         toggleClass: "is-playing",
       });
-      gsap.fromTo(".material-image img", { scale: 1.43, xPercent: 4 }, {
-        scale: 1.7, xPercent: -4, ease: "none",
-        scrollTrigger: { trigger: ".material-image", start: "top bottom", end: "bottom top", scrub: true },
-      });
-      gsap.fromTo(".daybreak-art", { clipPath: "inset(16% 8% 16% 8%)", scale: 1.04 }, {
-        clipPath: "inset(0% 0% 0% 0%)", scale: 1, ease: "none",
-        scrollTrigger: {
-          trigger: ".daybreak",
-          start: "top 85%",
-          end: "bottom bottom",
-          scrub: true,
-          onRefresh: (trigger) => { dawnProgress.current = trigger.progress; },
-          onUpdate: (trigger) => { dawnProgress.current = trigger.progress; },
-        },
-      });
       for (const element of page.current.querySelectorAll("[data-rise]")) {
         gsap.from(element, {
           y: 38, opacity: 0.16, duration: 0.85, ease: "power3.out",
@@ -494,14 +448,14 @@ export default function Portfolio() {
         <Project project={projects[0]} reduced={reduced} />
         <Frequency />
         <Project project={projects[1]} reduced={reduced} />
-        <Material />
+        <Material reduced={reduced} />
         <Project project={projects[2]} reduced={reduced} />
-        <Frames />
+        <Frames reduced={reduced} />
         <Lab reduced={reduced} />
         <Method />
-        <Contact />
-        <AfterCredits />
-        <Daybreak reduced={reduced} scroll={dawnProgress} />
+        <Contact reduced={reduced} />
+        <AfterCredits reduced={reduced} />
+        <Daybreak reduced={reduced} />
       </main>
     </MotionConfig>
   );

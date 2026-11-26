@@ -1,6 +1,6 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { Component, useEffect, useRef } from "react";
 
 class SceneBoundary extends Component {
@@ -19,18 +19,25 @@ class SceneBoundary extends Component {
   }
 }
 
-export default function SceneCanvas({ children, onReady, camera, shadows = false }) {
+function ReadyFrame({ onReady }) {
+  const frames = useRef(0);
+  useFrame(() => {
+    if (frames.current === 1) onReady(true);
+    frames.current += 1;
+  });
+  return null;
+}
+
+export default function SceneCanvas({ children, onReady, camera }) {
   const contextListener = useRef(null);
 
   useEffect(() => () => contextListener.current?.abort(), []);
-
 
   return (
     <SceneBoundary onFailure={() => onReady(false)}>
       <Canvas
         aria-hidden="true"
         camera={camera}
-        shadows={shadows}
         dpr={[1, 1.25]}
         gl={{ alpha: false, antialias: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
@@ -38,10 +45,10 @@ export default function SceneCanvas({ children, onReady, camera, shadows = false
           const listener = new AbortController();
           contextListener.current = listener;
           gl.domElement.addEventListener("webglcontextlost", () => onReady(false), { once: true, signal: listener.signal });
-          onReady(true);
         }}
       >
         {children}
+        <ReadyFrame onReady={onReady} />
       </Canvas>
     </SceneBoundary>
   );

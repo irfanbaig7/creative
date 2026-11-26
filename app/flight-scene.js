@@ -47,7 +47,7 @@ function portalGeometry(offset) {
   return geometry;
 }
 
-function Aperture({ scroll, daylight = false }) {
+function Aperture({ scroll }) {
   const object = useRef(null);
   const shutter = useRef(null);
   const spokes = useRef(null);
@@ -69,21 +69,21 @@ function Aperture({ scroll, daylight = false }) {
       shutter.current.setMatrixAt(i, marker.matrix);
     }
     shutter.current.instanceMatrix.needsUpdate = true;
-    if (spokes.current) spokes.current.rotation.z = -time * 0.028;
+    spokes.current.rotation.z = -time * 0.028;
   });
 
   return (
     <group ref={object}>
       {ribbons.map((geometry, index) => (
-        <mesh key={index} geometry={geometry} castShadow={daylight}>
-          <meshStandardMaterial color={daylight ? "#f4f0e5" : index === 1 ? "#82937a" : "#b8c5b1"} metalness={daylight ? 0.47 : 0.87} roughness={daylight ? 0.31 : 0.24} side={DoubleSide} />
+        <mesh key={index} geometry={geometry}>
+          <meshStandardMaterial color={index === 1 ? "#82937a" : "#b8c5b1"} metalness={0.87} roughness={0.24} side={DoubleSide} />
         </mesh>
       ))}
       <instancedMesh ref={shutter} args={[undefined, undefined, 12]} frustumCulled={false}>
         <boxGeometry args={[2.65, 0.37, 0.23]} />
         <meshStandardMaterial color="#80886b" metalness={0.8} roughness={0.27} emissive="#4f6018" emissiveIntensity={0.25} />
       </instancedMesh>
-      {!daylight && <group ref={spokes}>
+      <group ref={spokes}>
         {[2.55, 4.98, 5.39].map((radius, index) => (
           <mesh key={radius} position={[0, 0, index === 0 ? -1.25 : 0]}>
             <torusGeometry args={[radius, index === 0 ? 0.035 : 0.016, 8, 160]} />
@@ -94,7 +94,7 @@ function Aperture({ scroll, daylight = false }) {
           <torusGeometry args={[5.3, 0.032, 8, 150, Math.PI * 1.34]} />
           <meshBasicMaterial color={accent} toneMapped={false} />
         </mesh>
-      </group>}
+      </group>
     </group>
   );
 }
@@ -261,55 +261,6 @@ export default function FlightScene({ scroll, onReady }) {
       <EffectComposer multisampling={0}>
         <Bloom intensity={0.8} luminanceThreshold={0.88} mipmapBlur />
       </EffectComposer>
-    </SceneCanvas>
-  );
-}
-
-function DawnCamera({ scroll }) {
-  const aim = useMemo(() => new Vector3(), []);
-  useFrame(({ camera: view, size }) => {
-    const p = scroll.current;
-    const narrow = 1 - MathUtils.smoothstep(size.width / size.height, 0.55, 1.45);
-    view.position.set(7 - p * 8, 1.5 + p * 2.4, 25 - p * 6 + narrow * 7);
-    aim.set(-7 + narrow * 4 + p * 0.65, 1.35 + narrow * 4, 0);
-    view.lookAt(aim);
-  });
-  return null;
-}
-
-const dawnCamera = { ...camera, position: [7, 1.5, 25], far: 220 };
-
-export function DawnScene({ scroll, onReady }) {
-  return (
-    <SceneCanvas onReady={onReady} camera={dawnCamera} shadows>
-      <color attach="background" args={["#f4f1e8"]} />
-      <fog attach="fog" args={["#f4f1e8", 25, 102]} />
-      <ambientLight intensity={1.05} />
-      <directionalLight
-        castShadow
-        color="#fff0d0"
-        intensity={2.2}
-        position={[5, 11, -7]}
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-11}
-        shadow-camera-right={11}
-        shadow-camera-top={11}
-        shadow-camera-bottom={-11}
-        shadow-normalBias={0.04}
-      />
-      <Environment resolution={128}>
-        <Lightformer intensity={2.95} color="#fffbf0" position={[0, 6, 1]} rotation={[Math.PI / 2, 0, 0]} scale={[16, 10, 1]} />
-        <Lightformer intensity={2.5} color="#c6e0ff" position={[7, 2, 5]} scale={[5, 7, 1]} />
-        <Lightformer intensity={1.8} color="#c6ed4d" position={[0, -1.5, -4]} scale={[2.4, 2.4, 1]} />
-      </Environment>
-      <group position={[0, 0.26, 0]} rotation={[0.06, -0.3, 0.08]}>
-        <Aperture scroll={scroll} daylight />
-      </group>
-      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, -4.45, 0]}>
-        <planeGeometry args={[170, 170]} />
-        <meshStandardMaterial color="#dfdbc9" roughness={0.94} />
-      </mesh>
-      <DawnCamera scroll={scroll} />
     </SceneCanvas>
   );
 }
